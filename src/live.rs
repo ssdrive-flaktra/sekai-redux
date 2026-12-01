@@ -1,6 +1,6 @@
 use crate::{
     Shared,
-    account::{self, Catalog, GameError, Player, Reply},
+    account::{self, Catalog, GameError, GameResult, Player, Reply},
     encrypted, store,
 };
 use axum::{
@@ -38,6 +38,12 @@ pub struct Active {
     deck: Value,
     #[serde(default)]
     multi: Option<MultiContext>,
+    #[serde(default = "already_joined")]
+    multi_joined: bool,
+}
+
+fn already_joined() -> bool {
+    true
 }
 
 #[derive(Clone, PartialEq, Deserialize, Serialize)]
@@ -46,6 +52,29 @@ struct MultiContext {
     members: Vec<u64>,
     lobby: u64,
     private: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+struct MultiSession {
+    context: MultiContext,
+    music_id: u64,
+}
+
+fn save_multi_session(app: &Shared, active: &Active) -> GameResult<()> {
+    if let Some(context) = &active.multi {
+        let bytes = serde_json::to_vec(&MultiSession {
+            context: context.clone(),
+            music_id: active.request.music_id,
+        })
+        .map_err(anyhow::Error::new)?;
+        store::write(
+            &app.data()
+                .join("multi-lives")
+                .join(format!("{}.json", active.id)),
+            &bytes,
+        )?;
+    }
+    Ok(())
 }
 
 impl Active {
@@ -125,6 +154,7 @@ pub fn router() -> Router<Shared> {
     Router::new()
         .route("/api/user/{id}/ingame-cutin", get(coop_cutins))
         .route("/api/multi-live", post(coop_start))
+        .route("/api/user/{id}/multi-live/{live}", post(coop_join))
         .route("/api/user/{id}/live", post(start))
         .route("/api/user/{id}/live/{live}", put(finish))
         .route(
@@ -270,7 +300,86 @@ async fn coop_start(State(app): State<Shared>, headers: HeaderMap, request: Requ
             .as_bool()
             .ok_or_else(GameError::invalid)?,
     };
-    begin(&app, id, &headers, start, Some(context)).await
+    Ok(encrypted(
+        &begin(&app, id, &headers, start, Some(context), None).await?,
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MultiJoin {
+    photon_room_name: String,
+    private_flg: bool,
+    multi_live_lobby_id: u64,
+    music_id: u64,
+    deck_id: u64,
+    music_difficulty_id: u64,
+    music_vocal_id: u64,
+    boost_count: u64,
+    music_category_name: String,
+}
+
+async fn coop_join(
+    State(app): State<Shared>,
+    Route((id, live_id)): Route<(u64, String)>,
+    headers: HeaderMap,
+    request: Request,
+) -> Reply {
+    let input: MultiJoin = account::body(request).await?;
+    if Uuid::parse_str(&live_id).is_err() {
+        return Err(GameError::invalid());
+    }
+    let player = Player::authenticated(&app, id, &headers)?;
+    let path = app
+        .data()
+        .join("multi-lives")
+        .join(format!("{live_id}.json"));
+    if !path.exists() {
+        if let Some(active) = player
+            .active
+            .as_ref()
+            .filter(|active| active.id == live_id && active.multi.is_some())
+        {
+            save_multi_session(&app, active)?;
+        }
+    }
+    let bytes = std::fs::read(path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            GameError::conflict("multi_live_not_found")
+        } else {
+            anyhow::Error::new(error).into()
+        }
+    })?;
+    let session: MultiSession = serde_json::from_slice(&bytes).map_err(anyhow::Error::new)?;
+    if !session.context.members.contains(&id)
+        || session.context.room != input.photon_room_name
+        || session.context.private != input.private_flg
+        || session.context.lobby != input.multi_live_lobby_id
+        || session.music_id != input.music_id
+    {
+        return Err(GameError::invalid());
+    }
+    let start = Start {
+        music_id: input.music_id,
+        deck_id: input.deck_id,
+        music_difficulty_id: input.music_difficulty_id,
+        music_vocal_id: input.music_vocal_id,
+        boost_count: input.boost_count,
+        music_category_name: input.music_category_name,
+        is_auto: false,
+    };
+    let response = begin(
+        &app,
+        id,
+        &headers,
+        start,
+        Some(session.context),
+        Some(live_id),
+    )
+    .await?;
+    Ok(encrypted(
+        &json!({"updatedResources":response["updatedResources"]}),
+    ))
 }
 
 fn started(player: &Player, live: &Active, seed: &crate::seed::Seed, catalog: &Catalog) -> Value {
@@ -327,7 +436,9 @@ async fn start(
     request: Request,
 ) -> Reply {
     let input: Start = account::body(request).await?;
-    begin(&app, id, &headers, input, None).await
+    Ok(encrypted(
+        &begin(&app, id, &headers, input, None, None).await?,
+    ))
 }
 
 async fn begin(
@@ -336,7 +447,8 @@ async fn begin(
     headers: &HeaderMap,
     input: Start,
     multi: Option<MultiContext>,
-) -> Reply {
+    expected_live: Option<String>,
+) -> GameResult<Value> {
     let seed = app.seed();
     if !store::segment(&input.music_category_name) || input.boost_count > 10 {
         return Err(GameError::invalid());
@@ -347,8 +459,17 @@ async fn begin(
     if let Some(active) = &player.active
         && active.request == input
         && active.multi == multi
+        && expected_live.as_ref().is_none_or(|id| id == &active.id)
+        && (expected_live.is_none() || active.multi_joined)
     {
-        return Ok(encrypted(&start_response(&player, active, &seed, &catalog)));
+        save_multi_session(app, active)?;
+        return Ok(start_response(&player, active, &seed, &catalog));
+    }
+    if let Some(active) = &player.active
+        && expected_live.as_ref() == Some(&active.id)
+        && active.multi_joined
+    {
+        return Err(GameError::conflict("multi_live_already_joined"));
     }
     let deck = player
         .deck_data(&seed, input.deck_id)
@@ -393,9 +514,12 @@ async fn begin(
         _ => return Err(GameError::invalid()),
     };
     let level = chart["playLevel"].as_u64().ok_or_else(GameError::invalid)?;
-    player.use_boost(input.boost_count, account::now())?;
+    let spend_boost = multi.is_none() || expected_live.is_some();
+    if spend_boost {
+        player.use_boost(input.boost_count, account::now())?;
+    }
     let active = Active {
-        id: Uuid::new_v4().to_string(),
+        id: expected_live.unwrap_or_else(|| Uuid::new_v4().to_string()),
         request: input,
         difficulty: chart["musicDifficulty"]
             .as_str()
@@ -410,12 +534,16 @@ async fn begin(
         boost,
         deck,
         multi,
+        multi_joined: spend_boost,
     };
+    save_multi_session(app, &active)?;
     let response = start_response(&player, &active, &seed, &catalog);
     player.active = Some(active);
-    player.seed_state.live_start_count = player.seed_state.live_start_count.saturating_add(1);
+    if spend_boost {
+        player.seed_state.live_start_count = player.seed_state.live_start_count.saturating_add(1);
+    }
     player.save(&app)?;
-    Ok(encrypted(&response))
+    Ok(response)
 }
 
 fn start_response(

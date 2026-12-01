@@ -2,7 +2,7 @@ use crate::codec;
 use axum::{
     body::{Body, HttpBody},
     extract::{MatchedPath, Request, State},
-    http::{HeaderMap, Uri, header},
+    http::{HeaderMap, Method, Uri, header},
     middleware::Next,
     response::Response,
 };
@@ -50,7 +50,10 @@ pub async fn exchange(
     let bundle = request
         .extensions()
         .get::<MatchedPath>()
-        .is_some_and(|route| route.as_str() == "/{version}/{revision}/{platform}/{*name}");
+        .is_some_and(|route| route.as_str() == "/{version}/{revision}/{platform}/{*name}")
+        && matches!(*request.method(), Method::GET | Method::HEAD)
+        && !path.starts_with("/api/")
+        && matches!(path.split('/').nth(3), Some("ios" | "android"));
     if bundle && !settings.log_asset_requests {
         let method = request.method().clone();
         let uri = logged_uri(request.uri());
