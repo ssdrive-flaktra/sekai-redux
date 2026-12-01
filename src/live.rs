@@ -5,9 +5,9 @@ use crate::{
 };
 use axum::{
     Router,
-    extract::{Path as Route, Request, State},
+    extract::{Path as Route, Query, Request, State},
     http::HeaderMap,
-    routing::{post, put},
+    routing::{get, post, put},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -36,6 +36,16 @@ pub struct Active {
     thresholds: Option<[u64; 4]>,
     boost: Value,
     deck: Value,
+    #[serde(default)]
+    multi: Option<MultiContext>,
+}
+
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
+struct MultiContext {
+    room: String,
+    members: Vec<u64>,
+    lobby: u64,
+    private: bool,
 }
 
 impl Active {
@@ -113,12 +123,154 @@ pub fn record_challenge_result(
 
 pub fn router() -> Router<Shared> {
     Router::new()
+        .route("/api/user/{id}/ingame-cutin", get(coop_cutins))
+        .route("/api/multi-live", post(coop_start))
         .route("/api/user/{id}/live", post(start))
         .route("/api/user/{id}/live/{live}", put(finish))
         .route(
             "/api/user/{id}/live-character-archive-voice/live-result",
             post(archive_voice),
         )
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CutinQuery {
+    user_id2: Option<u64>,
+    user_id3: Option<u64>,
+    user_id4: Option<u64>,
+    user_id5: Option<u64>,
+}
+
+async fn coop_cutins(
+    State(app): State<Shared>,
+    Route(id): Route<u64>,
+    Query(query): Query<CutinQuery>,
+    headers: HeaderMap,
+) -> Reply {
+    let seed = app.seed();
+    let catalog = account::catalog(&app).await?;
+    let _guard = app.players.lock().await;
+    let caller = Player::authenticated(&app, id, &headers)?;
+    let slots = [
+        Some(id),
+        query.user_id2,
+        query.user_id3,
+        query.user_id4,
+        query.user_id5,
+    ];
+    let mut seen = BTreeSet::new();
+    let mut leaders = Vec::new();
+    for (slot, user) in slots.into_iter().enumerate() {
+        let Some(user) = user.filter(|user| *user != 0) else {
+            continue;
+        };
+        if !seen.insert(user) {
+            return Err(GameError::invalid());
+        }
+        let peer;
+        let player = if user == id {
+            &caller
+        } else {
+            peer = Player::load(&app, user)
+                .map_err(|_| GameError::conflict("multi_player_not_found"))?;
+            &peer
+        };
+        let deck_id = player.gamedata()["deck"].as_u64().unwrap_or(1);
+        let card = player
+            .deck_data(&seed, deck_id)
+            .and_then(|deck| deck["leader"].as_u64())
+            .filter(|card| player.cards.contains(card) && catalog.card_unit(*card).is_some())
+            .ok_or_else(|| GameError::conflict("incomplete_deck"))?;
+        leaders.push((slot, user, card));
+    }
+    let mut response = json!({"user1Cutins":[],"user2Cutins":[],"user3Cutins":[],"user4Cutins":[],"user5Cutins":[]});
+    for &(slot, user, card) in &leaders {
+        let mut candidates = Vec::new();
+        for &(_, other_user, other_card) in &leaders {
+            if user == other_user {
+                continue;
+            }
+            for &cutin in catalog.live_cutin_ids(card, other_card).unwrap_or_default() {
+                candidates.push(json!({"userId1":user,"cardId1":card,"userId2":other_user,
+                    "cardId2":other_card,"ingameCutinCharacterId":cutin}));
+            }
+        }
+        let mut selected = Vec::new();
+        let mut pool = candidates.clone();
+        while !candidates.is_empty() && selected.len() < 5 {
+            if pool.is_empty() {
+                pool.clone_from(&candidates);
+            }
+            let mut random = [0; 8];
+            getrandom::fill(&mut random).map_err(anyhow::Error::new)?;
+            let index = (u64::from_le_bytes(random) % pool.len() as u64) as usize;
+            let mut row = pool.swap_remove(index);
+            row["seq"] = json!(selected.len());
+            selected.push(row);
+        }
+        response[format!("user{}Cutins", slot + 1)] = json!(selected);
+    }
+    Ok(encrypted(&response))
+}
+
+async fn coop_start(State(app): State<Shared>, headers: HeaderMap, request: Request) -> Reply {
+    let input: Value = account::body(request).await?;
+    let number = |key: &str| input[key].as_u64().ok_or_else(GameError::invalid);
+    let id = number("userId")?;
+    let room = input["photonRoomName"]
+        .as_str()
+        .filter(|room| room.len() <= 256 && store::segment(room))
+        .ok_or_else(GameError::invalid)?
+        .to_owned();
+    let mut members = Vec::new();
+    for slot in 1..=5 {
+        if let Some(user) = input[format!("userId{slot}")]
+            .as_u64()
+            .filter(|user| *user != 0)
+        {
+            if members.contains(&user) {
+                return Err(GameError::invalid());
+            }
+            members.push(user);
+        }
+    }
+    if !members.contains(&id) {
+        return Err(GameError::invalid());
+    }
+    let music_id = number("musicId")?;
+    let catalog = account::catalog(&app).await?;
+    let category = catalog
+        .songs
+        .get(&music_id)
+        .and_then(|song| song["categories"].as_array())
+        .and_then(|categories| {
+            categories
+                .iter()
+                .filter_map(Value::as_str)
+                .find(|category| *category == "original")
+                .or_else(|| categories.first().and_then(Value::as_str))
+        })
+        .ok_or_else(GameError::invalid)?
+        .to_owned();
+    let start = Start {
+        music_id,
+        music_difficulty_id: number("musicDifficultyId")?,
+        music_vocal_id: number("musicVocalId")?,
+        deck_id: number("deckId")?,
+        boost_count: number("boostCount")?,
+        is_auto: false,
+        music_category_name: category,
+    };
+    let context = MultiContext {
+        room,
+        members,
+        lobby: number("multiLiveLobbyId")?,
+        private: input["privateFlg"]
+            .as_bool()
+            .ok_or_else(GameError::invalid)?,
+    };
+    begin(&app, id, &headers, start, Some(context)).await
 }
 
 fn started(player: &Player, live: &Active, seed: &crate::seed::Seed, catalog: &Catalog) -> Value {
@@ -174,8 +326,18 @@ async fn start(
     headers: HeaderMap,
     request: Request,
 ) -> Reply {
-    let seed = app.seed();
     let input: Start = account::body(request).await?;
+    begin(&app, id, &headers, input, None).await
+}
+
+async fn begin(
+    app: &Shared,
+    id: u64,
+    headers: &HeaderMap,
+    input: Start,
+    multi: Option<MultiContext>,
+) -> Reply {
+    let seed = app.seed();
     if !store::segment(&input.music_category_name) || input.boost_count > 10 {
         return Err(GameError::invalid());
     }
@@ -184,8 +346,9 @@ async fn start(
     let mut player = Player::authenticated(&app, id, &headers)?;
     if let Some(active) = &player.active
         && active.request == input
+        && active.multi == multi
     {
-        return Ok(encrypted(&started(&player, active, &seed, &catalog)));
+        return Ok(encrypted(&start_response(&player, active, &seed, &catalog)));
     }
     let deck = player
         .deck_data(&seed, input.deck_id)
@@ -200,7 +363,7 @@ async fn start(
         .songs
         .get(&input.music_id)
         .ok_or_else(GameError::invalid)?;
-    if !player.music.contains(&input.music_id) {
+    if multi.is_none() && !player.music.contains(&input.music_id) {
         return Err(GameError::conflict("music_not_owned"));
     }
     if !song["categories"].as_array().is_some_and(|list| {
@@ -246,12 +409,26 @@ async fn start(
         thresholds: catalog.ranks.get(&level).copied(),
         boost,
         deck,
+        multi,
     };
-    let response = started(&player, &active, &seed, &catalog);
+    let response = start_response(&player, &active, &seed, &catalog);
     player.active = Some(active);
     player.seed_state.live_start_count = player.seed_state.live_start_count.saturating_add(1);
     player.save(&app)?;
     Ok(encrypted(&response))
+}
+
+fn start_response(
+    player: &Player,
+    active: &Active,
+    seed: &crate::seed::Seed,
+    catalog: &Catalog,
+) -> Value {
+    if active.multi.is_some() {
+        json!({"updatedResources":player.delta(seed),"liveId":active.id})
+    } else {
+        started(player, active, seed, catalog)
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -296,6 +473,9 @@ async fn finish(
     let Some(live) = player.active.take().filter(|live| live.id == live_id) else {
         return Err(GameError::conflict("live_not_active"));
     };
+    if live.multi.is_some() {
+        return Err(GameError::conflict("multi_live_requires_coop_completion"));
+    }
     if input.music_category_name != live.request.music_category_name {
         return Err(GameError::invalid());
     }

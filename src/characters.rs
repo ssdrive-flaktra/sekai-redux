@@ -555,8 +555,6 @@ impl<'a> Catalog<'a> {
         review: &mut Review,
     ) -> Result<()> {
         let mut keys = BTreeSet::from([base]);
-        // The shipped roster uses per-character and per-unit fallback outfits.
-        // Check authored support variants for characters added to that roster.
         if id > KAITO {
             keys.extend(units.iter().map(|unit| unit.key));
         }
