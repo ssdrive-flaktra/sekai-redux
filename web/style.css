@@ -1,0 +1,80 @@
+/* thank you @kittentm for the css help */
+:root { color-scheme: light; font: 15px/1.5 system-ui, sans-serif; color: #142927; background: #eff4f2; --line: #d4e0dc; --muted: #475e59; --accent: #126752; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+.top { background: #17342e; color: #fff; padding: 1rem max(1rem,calc((100vw - 72rem)/2)); display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.top .subtle { color: #bad4cb; padding-left: .85rem; }
+.wordmark { font-size: 1.12rem; font-weight: 700; letter-spacing: -.035em; }
+main { max-width: 74rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+nav, .toolbar, .actions { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
+nav button[aria-current] { background: var(--accent); color: white; border-color: var(--accent); }
+.panel { background: white; border: 1px solid var(--line); border-radius: .75rem; padding: clamp(1rem,3vw,2rem); }
+.narrow { max-width: 32rem; margin: 2rem auto; }
+h1 { margin: 0 0 .7rem; font-size: 1.75rem; letter-spacing: -.035em; }
+h2 { margin: .7rem 0 0; font-size: 1.15rem; }
+p { margin: .35rem 0 .8rem; }
+.subtle { color: var(--muted); }
+label { display: grid; gap: .3rem; font-weight: 600; min-width: 0; }
+input, select, textarea, button { font: inherit; border: 1px solid #9db2aa; border-radius: .37rem; padding: .5rem .72rem; color: inherit; background: #fff; }
+input, select, textarea { max-width: 100%; min-width: 0; }
+textarea { width: 100%; font-family: ui-monospace, monospace; resize: vertical; }
+button { cursor: pointer; font-weight: 650; }
+button:hover:not(:disabled) { background: #e2f1eb; color: #113f31; }
+button:disabled { opacity: .5; cursor: default; }
+form > * { margin-bottom: .85rem; }
+.toolbar, .actions { margin: .85rem 0; }
+.check { display: flex; align-items: center; padding: .5rem 0; gap: .4rem; font-weight: 500; }
+.table-wrap { overflow: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .55rem .6rem; text-align: left; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); background: #f3f7f5; }
+td:nth-child(2) { overflow-wrap: anywhere; }
+details { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .8rem; }
+summary { font-weight: 700; cursor: pointer; }
+details form { margin-top: .65rem; }
+pre, .status { padding: .8rem; border-radius: .4rem; background: #e5f3ed; white-space: pre-wrap; overflow-wrap: anywhere; }
+.status { margin: 0 0 .85rem; }
+.status.bad { background: #f8e4e3; color: #7c2826; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap: .7rem; }
+.difficulty { display: flex; align-items: end; gap: .6rem; margin-bottom: .55rem; flex-wrap: wrap; }
+.difficulty input { width: 7rem; }
+@media (max-width: 560px) { .panel { padding: .85rem; } .toolbar label { flex: 1 0 10rem; } }
+progress { width: 100%; accent-color: var(--accent); }
+[data-master-table][aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: #e5f3ed; }
+#record-edit { margin-top: 1.2rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+#record-complex { margin-top: .65rem; }
+#record-feedback { color: #7c2826; }
+.record-field-name { font-weight: 400; font-size: .82rem; color: var(--muted); overflow-wrap: anywhere; }
+.song-row, .tip-row { margin: .7rem 0; padding: .75rem; border: 1px solid var(--line); border-radius: .45rem; }
+.song-row > .form-grid, .song-row > .music-credits { margin-top: .65rem; }
+.music-credits { padding: .6rem .7rem; border: 1px solid var(--line); border-radius: .35rem; }
+.music-assets { margin-top: 1.4rem; padding-top: .5rem; border-top: 1px solid var(--line); }
+.song-row textarea, .tip-row textarea { font-family: inherit; }
+#music-slot, #music-editor-song { max-width: min(100%, 40rem); }
+#music-slot-state { overflow-wrap: anywhere; }
+#music-records { margin: 0; padding: 0; border: 0; min-width: 0; }
+
+.dashboard-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.dashboard-heading h1 { margin-bottom: .2rem; }
+.dashboard-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap: .6rem; margin: 1rem 0 1.5rem; }
+.dashboard-metrics div { background: #f3f8f6; border: 1px solid var(--line); border-radius: .5rem; padding: .65rem .75rem; }
+.dashboard-metrics dt { color: var(--muted); font-size: .8rem; }
+.dashboard-metrics dd { margin: 0; font-size: 1.12rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dashboard-player { margin: .65rem 0 1rem; border: 1px solid var(--line); border-radius: .55rem; padding: .7rem; }
+.dashboard-player h3 { margin: 0; overflow-wrap: anywhere; }
+.dashboard-deck { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,7.5rem),1fr)); gap: .5rem; padding: 0; margin: .4rem 0 0; list-style: none; }
+.dashboard-deck li { border: 1px solid var(--line); border-radius: .42rem; overflow: hidden; min-width: 0; }
+.dashboard-art { display: grid; place-items: center; position: relative; aspect-ratio: 16 / 9; background: #e1eee8; color: var(--muted); font-size: .8rem; text-align: center; }
+.dashboard-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dashboard-deck strong, .dashboard-deck small { display: block; padding: .15rem .45rem; overflow-wrap: anywhere; }
+.dashboard-deck small { color: var(--muted); }
+.ongoing-gachas { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap:.55rem; padding:0; list-style:none; }
+.ongoing-gachas li { padding:.65rem .8rem; border:1px solid var(--line); border-radius:.48rem; }
+.ongoing-gachas li p { margin:.2rem 0; font-size:.88rem; }
+.ongoing-gachas details { border:0; padding:0; margin-top:.3rem; }
+.ongoing-note { color:var(--muted); }
+#collectible-detail { border-top:1px solid var(--line); margin-top:1.3rem; padding-top:.65rem; }
+#collectible-fields textarea { font-family:inherit; }
+#collectible-pool input[type="number"] { width:8rem; }
+#collectible-card-matches { margin-top:0; }

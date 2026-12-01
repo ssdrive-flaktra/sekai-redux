@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sekai REDUX</title>
+  <link rel="stylesheet" href="/admin/style.css">
+  <script defer src="/player/banner-list.js"></script>
+  <script defer src="/admin/app.js"></script>
+  <script defer src="/admin/music.js"></script>
+  <script defer src="/admin/collectibles.js"></script>
+  <script defer src="/admin/units.js"></script>
+  <script defer src="/admin/characters.js"></script>
+</head>
+<body>
+  <header class="top"><div><span class="wordmark">Sekai REDUX</span><span class="subtle">Panel</span></div><button id="logout" type="button" hidden>Sign out</button></header>
+  <main>
+    <section id="login" class="panel narrow">
+      <h1>Admin sign-in</h1>
+      <p>Enter the token configured in <code>SEKAI_REDUX_ADMIN_TOKEN</code>.</p>
+      <form id="login-form"><label>Admin token <input id="token" type="password" autocomplete="off" required></label><button>Sign in</button></form>
+    </section>
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+    <div id="app" hidden>
+      <nav aria-label="Admin sections">
+        <button type="button" data-view="dashboard" aria-current="page">Dashboard</button>
+        <button type="button" data-view="bundles">Asset bundles</button>
+        <button type="button" data-view="master">Master data</button>
+        <button type="button" data-view="units">Units</button>
+        <button type="button" data-view="characters">Character validator</button>
+        <button type="button" data-view="client-data">Client data</button>
+        <button type="button" data-view="collectibles">Cards &amp; gachas</button>
+        <button type="button" data-view="music-editor">Music editor</button>
+        <button type="button" data-view="music">Add music</button>
+        <button type="button" data-view="tips">Loading tips</button>
+        <button type="button" data-view="public-content">Public content</button>
+        <button type="button" data-view="players">Players</button>
+      </nav>
+      <p class="subtle" id="overview"></p>
+      <section id="dashboard" class="panel" hidden>
+        <div class="dashboard-heading">
+          <div><h1>Server dashboard</h1><p id="dashboard-updated" class="subtle" role="status"></p></div>
+          <button id="dashboard-refresh" type="button">Refresh</button>
+        </div>
+        <dl class="dashboard-metrics" id="dashboard-metrics" aria-label="Server usage"></dl>
+        <h2>Active game sessions</h2>
+        <p class="subtle" id="dashboard-active-note"></p>
+        <div id="dashboard-players"></div>
+        <h2>Ongoing gachas</h2>
+        <div id="dashboard-gachas"></div>
+        <h2>Recent shows</h2>
+        <p id="dashboard-no-shows" class="subtle" hidden>Player completed shows will appear here (if any)</p>
+        <div class="table-wrap" id="dashboard-show-table" hidden>
+          <table><thead><tr><th scope="col">Player</th><th scope="col">Song</th><th scope="col">Difficulty</th><th scope="col">Score</th><th scope="col">Result</th><th scope="col">Completed</th></tr></thead><tbody id="dashboard-shows"></tbody></table>
+        </div>
+      </section>
+      <section id="collectibles" class="panel" hidden>
+        <h1>Cards &amp; gachas</h1>
+        <details id="card-portraits">
+          <summary>In-game card thumbnails</summary>
+          <p class="subtle">If any cards have missing entries in <code>thumbnail/chara</code>, this will find them.</p>
+          <div class="toolbar">
+            <label>Platform <select id="portrait-platform"><option value="ios">iOS</option><option value="android">Android</option></select></label>
+            <button id="portrait-scan" type="button">Check for missing thumbnails</button>
+            <button id="portrait-build" type="button" disabled>Regenerate thumbnail/chara</button>
+            <button id="portrait-publish" type="button">Publish asset version</button>
+          </div>
+          <p id="portrait-status" class="subtle" role="status"></p>
+          <div id="portrait-list" class="table-wrap" hidden>
+            <table aria-label="Cards missing in-game thumbnails">
+              <thead><tr><th scope="col">Card</th><th scope="col">Source</th><th scope="col">uploaded image</th></tr></thead>
+              <tbody id="portrait-rows"></tbody>
+            </table>
+          </div>
+        </details>
+        <form id="collectible-search" class="toolbar">
+          <label>Catalog <select id="collectible-kind"><option value="cards">Cards</option><option value="gachas">Gachas</option></select></label>
+          <label>Search <input id="collectible-query" type="search" placeholder="Name or ID"></label>
+          <button>Search</button>
+        </form>
+        <p id="collectible-count" class="subtle"></p>
+        <div class="table-wrap"><table aria-label="Master records"><thead><tr><th scope="col">Record</th><th scope="col">Details</th><th scope="col">Actions</th></tr></thead><tbody id="collectible-results"></tbody></table></div>
+        <div class="actions"><button id="collectible-prev" type="button">Previous</button><button id="collectible-next" type="button">Next</button></div>
+        <section id="collectible-detail" hidden>
+          <h2 id="collectible-title"></h2>
+          <p id="collectible-note" class="subtle"></p>
+          <form id="collectible-edit">
+            <div id="collectible-fields" class="form-grid"></div>
+            <div id="collectible-pool-settings" hidden>
+              <h3>Card pool</h3>
+              <p class="subtle"><!-- TODO rates select the rarity and the weights set the odds between cards of that rarity -->PLACEHOLDER</p>
+              <div class="toolbar">
+                <label>Find a card to add <input id="collectible-card-query" type="search"></label>
+                <button id="collectible-find-card" type="button">Find cards</button>
+                <button id="collectible-clear-pool" type="button">Clear pool</button>
+              </div>
+              <div id="collectible-card-matches" class="actions"></div>
+              <label>Filter pool <input id="collectible-pool-filter" type="search" placeholder="Card name or ID"></label>
+              <p id="collectible-pool-count" class="subtle"></p>
+              <div class="table-wrap"><table aria-label="Gacha card pool"><thead><tr><th scope="col">Card</th><th scope="col">Weight</th><th scope="col">Featured</th><th scope="col">Actions</th></tr></thead><tbody id="collectible-pool"></tbody></table></div>
+              <div class="actions"><button id="collectible-pool-prev" type="button">Previous</button><button id="collectible-pool-next" type="button">Next</button></div>
+              <h3>Rarity rates</h3>
+              <div id="collectible-rates" class="form-grid"></div>
+              <h3>Pull options</h3>
+              <div id="collectible-options" class="form-grid"></div>
+            </div>
+            <button id="collectible-save">Save</button>
+          </form>
+          <section id="collectible-assets" hidden>
+            <h3>Asset bundles</h3>
+            <div class="toolbar">
+              <label>Platform <select id="collectible-platform"><option value="ios">iOS</option><option value="android">Android</option></select></label>
+              <label>Template record ID <input id="collectible-donor" type="number" min="1" step="1"></label>
+              <button id="collectible-use-donor" type="button">Load bundles</button>
+              <label>Asset slot <select id="collectible-slot"></select></label>
+            </div>
+            <p id="collectible-asset-note" class="subtle"></p>
+            <div class="actions"><button id="collectible-template-bundle" type="button">Download template bundle</button><button id="collectible-template-entry" type="button">Download metadata</button></div>
+            <form id="collectible-upload" class="toolbar" hidden>
+              <label>Repacked bundle <input id="collectible-bundle-file" type="file" required></label>
+              <label>Repacked metadata <input id="collectible-entry-file" type="file" accept=".json,application/json" required></label>
+              <button>Upload to this slot</button>
+            </form>
+          </section>
+          <div class="actions">
+            <button id="collectible-publish-data" type="button">Publish data version</button>
+            <button id="collectible-publish-assets" type="button">Publish asset version</button>
+          </div>
+        </section>
+      </section>
+      <section id="bundles" class="panel" hidden>
+        <h1>Asset bundles</h1>
+        <div class="toolbar">
+          <label>Platform <select id="platform"><option value="ios">iOS</option><option value="android">Android</option></select></label>
+          <label>Find by path <input id="bundle-query" type="search" placeholder="music/music_score/"></label>
+          <label class="check"><input id="master-only" type="checkbox"> (NOT WORKING) referenced by master data</label>
+          <button type="button" id="bundle-apply">Search</button>
+        </div>
+        <p class="subtle" id="bundle-summary"></p>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Select</th><th scope="col">Bundle path</th><th scope="col">Size</th><th scope="col">status</th><th scope="col">Details</th></tr></thead><tbody id="bundle-rows"></tbody></table></div>
+        <div class="actions"><button id="bundle-prev" type="button">Previous</button><button id="bundle-next" type="button">Next</button><label class="check"><input id="with-deps" type="checkbox" checked> Include dependencies</label><button id="fetch" type="button">Fetch selected</button></div>
+        <h2>Import bundles from master data</h2>
+        <div class="actions"><button id="start-bulk" type="button" disabled>Download and import master bundles (WILL TAKE A WHILE)</button><button id="stop-bulk" type="button" hidden>Stop import</button></div>
+        <div id="bulk-job" hidden><progress id="bulk-meter" max="1" value="0" aria-label="Bundle import progress"></progress><pre id="bulk-progress" role="status"></pre></div>
+        <pre id="bundle-detail" hidden></pre>
+        <div class="actions" id="bundle-detail-actions" hidden>
+          <button id="download-bundle" type="button">Download bundle</button>
+          <button id="download-entry" type="button">Download metadata</button>
+        </div>
+        <details><summary>Import an asset index</summary>
+          <p>(MAKE SURE YOURE USING THE CORRECT PLATFORM) pull from the URL in config</p>
+          <form id="index-form"><label>Index file <input type="file" id="index-file" required></label>
+            <label class="check"><input type="checkbox" id="replace-index"> Replace the current index (WILL GET RID OF CUSTOM ENTRIES IN CURRENT INDEX)</label>
+            <div class="actions"><button>Import file</button><button type="button" id="pull-index">Pull configured index</button></div>
+          </form>
+        </details>
+        <details><summary>Upload a custom bundle</summary>
+          <p>You will need generated asset bundles. Editor can be used for this purpose.</p>
+          <form id="upload-form">
+            <label>Load metadata JSON <input type="file" id="bundle-entry-file" accept=".json,application/json"></label>
+            <label>AssetBundleInfo entry <textarea id="entry" rows="10" required spellcheck="false"></textarea></label>
+            <label>Bundle file <input type="file" id="bundle-file" required></label>
+            <div class="actions"><button>Validate and upload</button><button type="button" id="entry-template">Template</button></div>
+          </form>
+        </details>
+      </section>
+      <section id="master" class="panel" hidden>
+        <h1>Master data</h1>
+        <p class="subtle">Edit the catalog served by server.</p>
+        <div class="actions" aria-label="Common master tables">
+          <button type="button" data-master-table="musics">Songs</button>
+          <button type="button" data-master-table="cards">Cards</button>
+          <button type="button" data-master-table="gachas">Gacha</button>
+          <button type="button" data-master-table="gameCharacters">Game characters</button>
+          <button type="button" data-master-table="outsideCharacters">Outside characters</button>
+        </div>
+        <form class="toolbar" id="record-search">
+          <label>Find a table <input id="table-filter" type="search" placeholder="Filter table names"></label>
+          <label>Table <select id="table"></select></label>
+          <label>Find in records <input id="record-query" type="search" placeholder="Title or id:26"></label>
+          <button>Search</button>
+        </form>
+        <p class="subtle" id="record-summary"></p>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Row</th><th scope="col">ID</th><th scope="col">Label or asset</th><th scope="col">Details</th></tr></thead><tbody id="record-rows"></tbody></table></div>
+        <div class="actions"><button type="button" id="record-prev">Previous</button><button type="button" id="record-next">Next</button><button type="button" id="new-record" hidden>Add row</button></div>
+        <button type="button" id="edit-table-value" hidden>Edit table value</button>
+        <form id="record-edit" hidden>
+          <h2 id="edit-label" tabindex="-1"></h2>
+          <div class="form-grid" id="record-fields"></div>
+          <details id="record-structured" hidden><summary>Arrays and objects</summary><div id="record-complex" class="form-grid"></div></details>
+          <label id="record-json-label" for="record-json" hidden>Record JSON<textarea id="record-json" rows="18" spellcheck="false"></textarea></label>
+          <p id="record-note" class="subtle"></p>
+          <p id="record-feedback" role="status" hidden></p>
+          <div class="actions"><button id="record-save">Save record</button><button id="record-mode" type="button">Advanced JSON</button><button id="discard-edit" type="button">Close editor</button></div>
+        </form>
+        <pre id="table-value" hidden></pre>
+      </section>
+      <section id="units" class="panel" hidden>
+        <h1>Units</h1>
+        <p id="unit-empty" class="subtle" hidden>Loading... (or you need to import suite master files using cli if you haven't)</p>
+        <div id="unit-detail" hidden>
+          <div class="toolbar">
+            <label>Unit <select id="unit-select"></select></label>
+            <label>Record <select id="unit-record-select"></select></label>
+          </div>
+          <p id="unit-record-note" class="subtle"></p>
+          <form id="unit-record-form" hidden>
+            <div id="unit-fields" class="form-grid"></div>
+            <button>Save</button>
+          </form>
+          <div class="actions"><button type="button" id="unit-publish-data">Publish data version</button></div>
+          <h2>Artwork</h2>
+          <div class="toolbar">
+            <label>Platform <select id="unit-platform"><option value="ios">iOS</option><option value="android">Android</option></select></label>
+            <label>Asset <select id="unit-asset-select"></select></label>
+          </div>
+          <p id="unit-asset-note" class="subtle"></p>
+          <div class="actions">
+            <button type="button" id="unit-download-bundle">Download bundle</button>
+            <button type="button" id="unit-download-entry">Download metadata</button>
+          </div>
+          <form id="unit-upload" class="toolbar" hidden>
+            <label>Repacked bundle <input id="unit-bundle-file" type="file" required></label>
+            <label>Repacked metadata <input id="unit-entry-file" type="file" accept=".json,application/json" required></label>
+            <button>Upload replacement</button>
+          </form>
+          <button type="button" id="unit-publish-assets">Publish asset version</button>
+        </div>
+      </section>
+      <section id="characters" class="panel" hidden>
+        <h1>Character validator</h1>
+        <p id="character-empty" class="subtle">Loading... (or you need to import suite master files using cli if you haven't)</p>
+        <div id="character-detail" hidden>
+          <div class="toolbar">
+            <label>Game character <select id="character-select"></select></label>
+            <label>Asset platform <select id="character-platform"><option value="ios">iOS</option><option value="android">Android</option></select></label>
+            <button id="character-recheck" type="button">Recheck</button>
+          </div>
+          <p id="character-summary" role="status"></p>
+          <div class="table-wrap" id="character-findings-wrap" hidden>
+            <table><thead><tr><th scope="col">Check</th><th scope="col">Finding</th><th scope="col">Action</th></tr></thead>
+              <tbody id="character-findings"></tbody></table>
+          </div>
+          <details id="character-plan" hidden>
+            <summary>preview</summary>
+            <ul id="character-repair-counts"></ul>
+            <p class="subtle">will add missing rows and fields. rank placeholders use kaito data</p>
+            <button id="character-repair" type="button">Apply placeholders</button>
+          </details>
+          <div class="actions"><button id="character-publish" type="button">Publish data version</button></div>
+          <h2>Character records</h2>
+          <div class="toolbar">
+            <label>Table <select id="character-table"></select></label>
+            <label>Find a record <input id="character-search" type="search" placeholder="ID, unit, or label"></label>
+            <label>Record <select id="character-row"></select></label>
+            <button id="character-open-row" type="button">Edit record</button>
+          </div>
+          <form id="character-record" hidden>
+            <h2 id="character-record-title" tabindex="-1"></h2>
+            <div class="form-grid" id="character-fields"></div>
+            <details id="character-structured" hidden><summary>Arrays and objects</summary><div class="form-grid" id="character-complex"></div></details>
+            <label id="character-json-label" hidden>Record JSON<textarea id="character-json" rows="12" spellcheck="false"></textarea></label>
+            <p id="character-record-note" class="subtle" hidden>!! remember to actually upload the live/voice/cutin assetbundle this time !!</p>
+            <div class="actions">
+              <button>Save record</button>
+              <button id="character-record-mode" type="button">Advanced JSON</button>
+              <button id="character-close-row" type="button">Close editor</button>
+            </div>
+          </form>
+        </div>
+      </section>
+      <section id="client-data" class="panel" hidden>
+        <h1>Client data</h1>
+        <h2>Published versions</h2>
+        <div class="actions">
+          <button id="bump-data-version" type="button">Increment data version</button>
+          <button id="bump-asset-version" type="button">Increment asset version</button>
+        </div>
+        <p id="client-data-summary" class="subtle"></p>
+        <form id="client-import" class="toolbar">
+          <label>Data to import <select id="client-import-kind"><option value="bootstrap">Setup data</option><option value="seed">Gameplay seed</option></select></label>
+          <label>Prepared JSON file <input id="client-import-file" type="file" accept=".json,application/json" required></label>
+          <button>Import</button>
+        </form>
+        <div class="actions">
+          <button id="client-export-bootstrap" type="button">Export current setup data</button>
+          <button id="client-export-seed" type="button">Export current gameplay seed</button>
+        </div>
+        <h2>Edit client text</h2>
+        <form class="toolbar" id="client-search">
+          <label>Section <select id="client-section">
+            <option value="gifts">Gift descriptions</option>
+            <option value="setup_banners">Setup banners</option>
+            <option value="home_banners">Home banners</option>
+            <option value="setup_notices">Setup notices</option>
+            <option value="home_notices">Home notices</option>
+            <option value="starter_name">Starter player name</option>
+            <option value="deck_name">Default deck name</option>
+          </select></label>
+          <label>Find by text or ID <input id="client-query" type="search"></label>
+          <button>Search</button>
+        </form>
+        <p id="client-rows-summary" class="subtle"></p>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Reference</th><th scope="col">Text</th><th scope="col">Details</th></tr></thead><tbody id="client-rows"></tbody></table></div>
+        <div class="actions"><button id="client-prev" type="button">Previous</button><button id="client-next" type="button">Next</button></div>
+        <form id="client-edit" hidden>
+          <h2 id="client-edit-heading"></h2>
+          <label>Text <textarea id="client-edit-text" rows="3" maxlength="1000" required></textarea></label>
+          <div class="actions"><button>Save text</button><button id="client-edit-close" type="button">Close editor</button></div>
+        </form>
+      </section>
+      <section id="music-editor" class="panel" hidden>
+        <h1>Music editor</h1>
+        <form id="music-select-form" class="toolbar">
+          <label>Find by title or ID <input id="music-editor-query" type="search" autocomplete="off"></label>
+          <label>Song <select id="music-editor-song" required></select></label>
+          <button>Open song</button>
+        </form>
+        <p id="music-empty" class="subtle" hidden>Loading... Import your suite master files to edit songs.</p>
+        <section id="music-detail" hidden>
+          <div class="toolbar">
+            <h2 id="music-title"></h2>
+            <button id="music-publish-data" type="button">Publish data version</button>
+          </div>
+          <p id="music-modes" class="subtle"></p>
+          <form id="music-record-form">
+            <div class="toolbar">
+              <label>Edit <select id="music-section"></select></label>
+              <button id="music-json-toggle" type="button">Advanced JSON</button>
+            </div>
+            <fieldset id="music-records"></fieldset>
+            <label id="music-json-label" hidden>Section records <textarea id="music-json" rows="14" spellcheck="false"></textarea></label>
+            <div class="actions">
+              <button id="music-add-row" type="button">Add row</button>
+              <button>Save section</button>
+            </div>
+          </form>
+          <section class="music-assets">
+            <div class="toolbar">
+              <h2>Song bundles</h2>
+              <button id="music-publish-assets" type="button">Publish asset version</button>
+            </div>
+            <div class="toolbar">
+              <label>Platform <select id="music-platform"><option value="ios">iOS</option><option value="android">Android</option></select></label>
+              <label>Bundle <select id="music-slot"></select></label>
+            </div>
+            <p id="music-slot-state" class="subtle"></p>
+            <div class="actions">
+              <button id="music-template-bundle" type="button">Download template bundle</button>
+              <button id="music-template-entry" type="button">Download template metadata</button>
+            </div>
+            <form id="music-upload" class="toolbar">
+              <label>Repacked bundle <input id="music-bundle-file" type="file" required></label>
+              <label>Repacked metadata <input id="music-entry-file" type="file" accept=".json,application/json" required></label>
+              <button>Upload to this slot</button>
+            </form>
+            <p class="subtle">Make sure to edit the assetbundle with the desktop editor (AND RENAME) or the game will whitehang</p>
+          </section>
+        </section>
+      </section>
+      <section id="music" class="panel" hidden>
+        <h1>Add music</h1>
+        <form id="song-form">
+          <div class="form-grid">
+            <label>Template song <select id="song-template" required></select></label>
+            <label>New music ID <input id="song-id" type="number" required min="1" max="2147483647"></label>
+            <label>Title <input id="song-title" required maxlength="160" placeholder="Example song"></label>
+            <label>Jacket bundle name <input id="song-jacket" required pattern="[A-Za-z0-9._\-]+" placeholder="jacket_s_example"></label>
+            <label>Audio bundle name <input id="song-audio" required pattern="[A-Za-z0-9._\-]+" placeholder="example_01"></label>
+          </div>
+          <div class="toolbar"><h2>Difficulties</h2><button type="button" id="add-difficulty">Add difficulty</button></div>
+          <div id="difficulty-rows"></div>
+          <p id="song-preview" class="subtle"></p>
+          <button>Create music entry</button>
+        </form>
+        <pre id="song-result" hidden></pre>
+        <details><summary>Send a song to a player</summary>
+          <p>player can redeem from gift section</p>
+          <form id="gift-form" class="toolbar">
+            <label>Player ID <input id="gift-player" inputmode="numeric" pattern="[0-9]{18}" required></label>
+            <label>Music ID <input id="gift-music" type="number" min="1" max="2147483647" required></label>
+            <button>Send music gift</button>
+          </form>
+        </details>
+      </section>
+      <section id="public-content" class="panel" hidden>
+        <h1>Public content</h1>
+        <form id="public-content-form" hidden>
+          <h2>In-game social links</h2>
+          <div class="table-wrap"><table><thead><tr><th scope="col">Link</th><th scope="col">Setting</th><th scope="col">Title</th><th scope="col">Destination</th></tr></thead><tbody id="social-link-rows"></tbody></table></div>
+          <p class="subtle" id="public-information-count"></p>
+          <h2>Story recommendations</h2>
+          <label><input type="checkbox" id="custom-story-recommendations"> Use custom recommendations</label>
+          <div class="toolbar" id="recommended-story-ids">
+            <label>Unit story ID <input type="number" id="recommend-unit" min="1" max="2147483647" required></label>
+            <label>Featured event story ID <input type="number" id="recommend-featured" min="1" max="2147483647" required></label>
+            <label>Second event story ID <input type="number" id="recommend-alternate" min="1" max="2147483647" required></label>
+          </div>
+          <h2>Co-op</h2>
+          <label><input type="checkbox" id="multi-live-maintenance"> Show co-op maintenance</label>
+          <p class="subtle" id="diarkis-status"></p>
+          <div class="actions"><button>Save public content</button></div>
+        </form>
+      </section>
+      <section id="tips" class="panel" hidden>
+        <h1>Loading tips</h1>
+        <form id="tips-form" hidden>
+          <label>Text shown in-game
+            <select id="tips-mode"><option value="default">Default tips</option><option value="custom">Custom tips</option></select>
+          </label>
+          <div id="tip-rows"></div>
+          <div class="actions">
+            <button id="tip-add" type="button">Add tip</button>
+            <button>Save tips</button>
+            <button id="tips-publish" type="button">Publish data version</button>
+          </div>
+        </form>
+      </section>
+      <section id="players" class="panel" hidden>
+        <h1>Players</h1>
+        <form class="toolbar" id="player-search">
+          <label>Find by name or ID <input id="player-query" type="search"></label>
+          <label>Account status <select id="player-filter"><option value="">All players</option><option value="active">Active</option><option value="banned">Banned</option></select></label>
+          <button>Search</button>
+        </form>
+        <p class="subtle" id="player-summary"></p>
+        <div class="table-wrap"><table><thead><tr><th scope="col">Player</th><th scope="col">ID</th><th scope="col">Platform</th><th scope="col">Last sign-in</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead><tbody id="player-rows"></tbody></table></div>
+        <div class="actions"><button id="player-prev" type="button">Previous</button><button id="player-next" type="button">Next</button></div>
+        <form id="player-edit" hidden>
+          <h2 id="player-heading"></h2><p class="subtle" id="player-details"></p>
+          <div class="form-grid">
+            <label>Display name <input id="player-name" maxlength="50" required></label>
+            <label>Coins <input id="player-coin" type="number" min="0" max="2147483647" step="1" required></label>
+            <label>Virtual coins <input id="player-virtual_coin" type="number" min="0" max="2147483647" step="1" required></label>
+            <label>Free crystals <input id="player-free_crystals" type="number" min="0" max="2147483647" step="1" required></label>
+            <label>Paid crystals (local balance) <input id="player-paid_crystals" type="number" min="0" max="2147483647" step="1" required></label>
+            <label>Live boost <input id="player-boost" type="number" min="0" max="25" step="1" required></label>
+          </div>
+          <div class="actions"><button>Save player</button><button id="player-manage-cards" type="button">Manage cards</button><button id="player-revoke" type="button">Revoke session</button><button id="player-close" type="button">Close editor</button></div>
+          <div class="actions"><label>Ban reason <input id="player-ban-reason" maxlength="250" placeholder="Optional admin note"></label><button id="player-ban" type="button">Ban player (NON FUNCTIONAL, WILL PUT PLAYER IN SEKAI HELL)</button></div>
+          <div class="actions"><button id="player-clear-gacha" type="button">Clear gacha pull history</button><span class="subtle">for debugging</span></div>
+        </form>
+        <section id="player-cards" hidden>
+          <h2>Card ownership</h2>
+          <form class="toolbar" id="player-card-search">
+            <label>Find by name, character, or ID <input id="player-card-query" type="search"></label>
+            <label>Ownership <select id="player-card-filter"><option value="owned">Owned</option><option value="unowned">Unowned</option><option value="">All cards</option></select></label>
+            <button>Search</button>
+          </form>
+          <p class="subtle" id="player-card-summary"></p>
+          <div class="table-wrap"><table><thead><tr><th scope="col">Card</th><th scope="col">Character</th><th scope="col">Rarity</th><th scope="col">Status</th><th scope="col">Ownership</th></tr></thead><tbody id="player-card-rows"></tbody></table></div>
+          <div class="actions"><button id="player-card-prev" type="button">Previous</button><button id="player-card-next" type="button">Next</button></div>
+        </section>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

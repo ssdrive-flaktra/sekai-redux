@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sekai REDUX Player dashboard</title>
+  <link rel="stylesheet" href="/player/style.css">
+  <script defer src="/player/banner-list.js"></script>
+  <script defer src="/player/view.js"></script>
+</head>
+<body>
+  <header class="header">
+    <div class="shell header-inner"><a class="wordmark" href="/">Sekai REDUX</a><button id="sign-out" type="button" hidden>Sign out</button></div>
+  </header>
+  <main class="shell">
+    <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
+    <section id="sign-in" class="login panel" aria-labelledby="sign-in-heading" hidden>
+      <h1 id="sign-in-heading">Player dashboard</h1>
+      <p>Sign in with transfer ID and password</p>
+      <form id="login-form">
+        <label>Transfer ID<input id="transfer-id" name="transfer_id" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="16" maxlength="16" required></label>
+        <label>Password<input id="transfer-password" name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <button class="primary" type="submit">Sign in</button>
+      </form>
+    </section>
+    <section id="player" hidden>
+      <div class="profile panel">
+        <div><p class="eyebrow">Player profile</p><h1 id="player-name"></h1><p class="muted" id="profile-word" hidden></p></div>
+        <div class="rank"><span>Player rank</span><strong id="rank"></strong></div>
+      </div>
+      <dl id="player-stats" class="stats" aria-label="Account balances and collection"></dl>
+      <section class="panel">
+        <div class="section-heading"><h2>Main deck</h2><p id="deck-title" class="muted"></p></div>
+        <ol id="deck-cards" class="deck"></ol>
+      </section>
+      <section class="panel recent"><h2>Ongoing gachas</h2><div id="player-gachas"></div></section>
+      <section class="panel recent">
+        <h2>Recent shows</h2><p id="no-shows" class="muted" hidden>completed shows will show here (haha double show)</p>
+        <div id="show-table" class="table-wrap" hidden>
+          <table><thead><tr><th scope="col">Song</th><th scope="col">Difficulty</th><th scope="col">Score</th><th scope="col">Result</th><th scope="col">Completed</th></tr></thead><tbody id="show-rows"></tbody></table>
+        </div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

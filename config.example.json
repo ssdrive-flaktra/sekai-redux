@@ -1,0 +1,18 @@
+{
+  "bind": "127.0.0.1:8787",
+  "data_dir": "data",
+  "request_log": null,
+  "game": {
+    "api_domain": "api.example.test",
+    "app_version": "6.1.5",
+    "app_hash": "6509628a-73ca-468f-aed7-25454d94cf34",
+    "profile": "production",
+    "multiplayer_version": "len",
+    "asset_version": "6.1.50.30",
+    "asset_host_hash": "846c90c1",
+    "asset_revision": "00000000-0000-4000-8000-000000000000",
+    "data_version": "6.1.50.30",
+    "diarkis_ticket_url": null
+  },
+  "upstream": {}
+}

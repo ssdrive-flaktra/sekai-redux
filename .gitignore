@@ -1,0 +1,10 @@
+/target/
+/data/
+config.json
+/.env
+# for now
+/tools/bundle_editor/
+/tools/bundle_editor/.venv/
+/tools/bundle_editor/.vgaudio/
+/tools/bundle_editor/__pycache__/
+/.thumbnail-venv/
