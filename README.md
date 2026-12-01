@@ -73,11 +73,14 @@ TODO: better guide, less snark
 
 Open the music editor tab and pick the song you want. You can edit details, play modes, vocal versions, difficulties, etc. Careful with the bundles for music, if you're making your editor just know it has to be 32 byte aligned. If you want to add more characters to credits, add them to the `outsideCharacters` master table. Don't enable 3DMV unless you have time on your hands.
 
-**TODO: better guide. sorry folks, but it's 3am.**
+1. Under "song bundles", choose the platform and the correct bundle slot you want to upload.
+2. Download the template bundle & metadata. If you're replacing an existing song it'll download that one, otherwise it'll pick the closest song to use as a template.
+3. Open both files in the desktop bundle editor, change what you want, and repack. Make sure you rename the AssetBundle asset in the desktop editor and use the correct formats for everythig, otherwise the client will whitescreen when loading the song.
+4. Select the two output files and upload. Make sure to increment the data ver.
 
 ### Loading tips
 
-Should be pretty obvious how to use, no? Sorry for being snarky but it's 03:28am and I'm not even half done with the readme, i'll finish this part tomorrow
+In the "Loading tips" tab, you can switch between the default tips and adding custom tips. I only added support for modifying the text ones for now, I haven't bothered with comics.
 
 ## Custom cards and gachas guide
 

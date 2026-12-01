@@ -22,12 +22,14 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 #[serde(default, deny_unknown_fields)]
 pub struct Settings {
     max_body_bytes: usize,
+    log_asset_requests: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             max_body_bytes: 1024 * 1024,
+            log_asset_requests: false,
         }
     }
 }
@@ -49,6 +51,16 @@ pub async fn exchange(
         .extensions()
         .get::<MatchedPath>()
         .is_some_and(|route| route.as_str() == "/{version}/{revision}/{platform}/{*name}");
+    if bundle && !settings.log_asset_requests {
+        let method = request.method().clone();
+        let uri = logged_uri(request.uri());
+        let response = next.run(request).await;
+        if response.status().is_client_error() || response.status().is_server_error() {
+            tracing::warn!(target: TARGET, request_id, %method, %uri,
+                status = response.status().as_u16(), "asset download failed");
+        }
+        return response;
+    }
     tracing::info!(
         target: TARGET, request_id, method = %request.method(), uri = %logged_uri(request.uri()),
         version = ?request.version(), body_bytes = ?request.body().size_hint().exact(),

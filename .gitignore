@@ -8,3 +8,4 @@ config.json
 /tools/bundle_editor/.vgaudio/
 /tools/bundle_editor/__pycache__/
 /.thumbnail-venv/
+/deploy/

@@ -2,6 +2,11 @@
   "bind": "127.0.0.1:8787",
   "data_dir": "data",
   "request_log": null,
+  "asset_delivery": {
+    "read_chunk_bytes": 262144,
+    "upstream_concurrency": 8,
+    "cache_max_age_seconds": 0
+  },
   "game": {
     "api_domain": "api.example.test",
     "app_version": "6.1.5",

@@ -10,6 +10,7 @@ mod client_data;
 mod codec;
 mod collectibles;
 mod dashboard;
+mod delivery;
 mod gacha;
 mod live;
 mod master;
@@ -43,7 +44,7 @@ use std::{
     fs::{self, File, OpenOptions},
     net::SocketAddr,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Weak},
     time::Duration,
 };
 use tokio::sync::{Mutex, RwLock, Semaphore};
@@ -58,6 +59,8 @@ struct Config {
     #[serde(default)]
     upstream: BTreeMap<String, assets::Upstream>,
     request_log: Option<request_log::Settings>,
+    #[serde(default)]
+    asset_delivery: delivery::Settings,
 }
 
 #[derive(Deserialize)]
@@ -140,6 +143,7 @@ struct App {
     public_content: Mutex<public_content::Settings>,
     client_data: std::sync::RwLock<Arc<client_data::Snapshot>>,
     downloads: Semaphore,
+    asset_fetches: Mutex<BTreeMap<PathBuf, Weak<Mutex<()>>>>,
     _lock: File,
 }
 
@@ -183,6 +187,22 @@ impl App {
         entry: &assets::Entry,
         path: &Path,
     ) -> Result<assets::FetchOutcome> {
+        let lock = {
+            let mut fetches = self.asset_fetches.lock().await;
+            fetches.retain(|_, lock| lock.strong_count() > 0);
+            match fetches.get(path).and_then(Weak::upgrade) {
+                Some(lock) => lock,
+                None => {
+                    let lock = Arc::new(Mutex::new(()));
+                    fetches.insert(path.to_owned(), Arc::downgrade(&lock));
+                    lock
+                }
+            }
+        };
+        let _object_guard = lock.lock().await;
+        if assets::is_cached_async(path).await {
+            return Ok(assets::FetchOutcome::Cached);
+        }
         let base = self
             .config
             .upstream
@@ -207,6 +227,7 @@ fn config(path: &Path) -> Result<Config> {
     let mut config: Config = serde_json::from_slice(
         &fs::read(path).with_context(|| format!("read {}", path.display()))?,
     )?;
+    config.asset_delivery.validate()?;
     if config.data_dir.is_relative() {
         config.data_dir = path
             .parent()
@@ -368,6 +389,7 @@ async fn serve(config: Config) -> Result<()> {
     }
     let bind = config.bind;
     let request_log = config.request_log;
+    let upstream_concurrency = config.asset_delivery.upstream_concurrency;
     let jobs = admin::restore_jobs(&config.data_dir)?;
     let client_data = client_data::Snapshot::load(&config.data_dir)?;
     let tips = tips::State::load(&config.data_dir)?;
@@ -385,7 +407,8 @@ async fn serve(config: Config) -> Result<()> {
         catalog: Mutex::new(None),
         tips: Arc::new(Mutex::new(tips)),
         client_data: std::sync::RwLock::new(Arc::new(client_data)),
-        downloads: Semaphore::new(4),
+        downloads: Semaphore::new(upstream_concurrency),
+        asset_fetches: Mutex::new(BTreeMap::new()),
         client: reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
@@ -606,7 +629,7 @@ async fn bundle(
     let Ok(path) = assets::object_path(app.data(), &platform, entry) else {
         return game_error(StatusCode::NOT_FOUND, "not_found");
     };
-    if !assets::is_cached(&path) {
+    if !assets::is_cached_async(&path).await {
         if !app
             .config
             .upstream
@@ -621,14 +644,20 @@ async fn bundle(
         }
     }
     let mut response = ServeFile::new_with_mime(path, &"application/octet-stream".parse().unwrap())
+        .with_buf_chunk_size(app.config.asset_delivery.read_chunk_bytes)
         .try_call(request)
         .await
         .map(IntoResponse::into_response)
         .unwrap_or_else(|_| game_error(StatusCode::INTERNAL_SERVER_ERROR, "internal_server_error"));
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        header::HeaderValue::from_static("no-cache"),
-    );
+    let cache_control =
+        if response.status().is_success() || response.status() == StatusCode::NOT_MODIFIED {
+            app.config.asset_delivery.cache_control()
+        } else {
+            header::HeaderValue::from_static("no-store")
+        };
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, cache_control);
     response
 }
 

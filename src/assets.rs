@@ -195,6 +195,12 @@ pub fn is_cached(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|metadata| metadata.is_file() && metadata.len() <= WIRE_LIMIT)
 }
 
+pub async fn is_cached_async(path: &Path) -> bool {
+    tokio::fs::metadata(path)
+        .await
+        .is_ok_and(|metadata| metadata.is_file() && metadata.len() <= WIRE_LIMIT)
+}
+
 fn is_wrapped_size(wire_size: u64, indexed_size: u64) -> bool {
     wire_size >= WRAPPED_HEADER_SIZE && wire_size.checked_sub(MARKER_SIZE) == Some(indexed_size)
 }
@@ -261,7 +267,7 @@ pub async fn fetch(
     size: u64,
     path: &Path,
 ) -> Result<FetchOutcome> {
-    if is_cached(path) {
+    if is_cached_async(path).await {
         return Ok(FetchOutcome::Cached);
     }
     let mut url = base.clone();
