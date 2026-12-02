@@ -2,10 +2,14 @@
 /data/
 config.json
 /.env
-# for now
-/tools/bundle_editor/
+/tools/bundle_editor/*
+!/tools/bundle_editor/bundles.py
+!/tools/bundle_editor/cri_audio.py
+!/tools/bundle_editor/requirements.txt
+!/tools/bundle_editor/setup_vgaudio.py
 /tools/bundle_editor/.venv/
 /tools/bundle_editor/.vgaudio/
 /tools/bundle_editor/__pycache__/
 /.thumbnail-venv/
 /deploy/
+/.song-import-venv/

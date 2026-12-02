@@ -360,6 +360,31 @@
       </section>
       <section id="music" class="panel" hidden>
         <h1>Add music</h1>
+        <section aria-labelledby="custom-song-heading">
+          <h2 id="custom-song-heading">Import custom song</h2>
+          <p>Upload a mp3, chart and image</p>
+          <form id="custom-song-form">
+            <div class="form-grid">
+              <label>Song ID <input id="custom-song-id" type="number" required min="1" max="2147483647"></label>
+              <label>Title <input id="custom-song-title" required maxlength="160"></label>
+              <label>Artist <input id="custom-song-artist" maxlength="160" placeholder="Use the artist in the SUS"></label>
+              <label>lead-in (seconds) <input id="custom-song-lead-in" type="number" required min="0" max="30" step="0.001" value="9"></label>
+              <label>Base song <select id="custom-song-template" required></select></label>
+              <label>MP3 <input id="custom-song-audio" type="file" accept=".mp3,audio/mpeg" required></label>
+              <label>Gameplay end silence (deprecated) <input id="custom-song-tail" type="number" required min="0" max="30" step="0.001" value="1"></label>
+              <label>Cover <input id="custom-song-jacket" type="file" accept="image/png,image/jpeg,image/webp" required></label>
+            </div>
+            <fieldset><legend>Will use master chart if you don't upload other chart difficulties</legend><div id="custom-song-difficulties" class="form-grid"></div></fieldset>
+            <label><input id="custom-song-publish" type="checkbox" checked> Auto-publish new data versions</label></p>
+            <button id="custom-song-submit">Upload</button>
+          </form>
+          <div id="custom-song-status" role="status" aria-live="polite"></div>
+          <div class="toolbar">
+            <button id="custom-song-retry" type="button" hidden>Retry</button>
+            <button id="custom-song-discard" type="button" hidden>New import</button>
+          </div>
+        </section>
+        <details><summary>Old bundle stuff</summary>
         <form id="song-form">
           <div class="form-grid">
             <label>Template song <select id="song-template" required></select></label>
@@ -374,6 +399,7 @@
           <button>Create music entry</button>
         </form>
         <pre id="song-result" hidden></pre>
+        </details>
         <details><summary>Send a song to a player</summary>
           <p>player can redeem from gift section</p>
           <form id="gift-form" class="toolbar">

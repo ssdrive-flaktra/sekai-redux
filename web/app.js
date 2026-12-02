@@ -62,7 +62,7 @@ function bind(id, event, work) {
     if (control.disabled) return;
     control.disabled = true;
     try { await work(); } catch (error) { status(error.message, true); }
-    finally { control.disabled = false; }
+    finally { control.disabled = control.dataset.keepDisabled === 'true'; }
   });
 }
 
@@ -135,7 +135,7 @@ async function view(name) {
   if (name === 'units') await browseUnits();
   if (name === 'characters') await browseCharacters();
   if (name === 'client-data') await browseClientData();
-  if (name === 'music') await templates();
+  if (name === 'music') { await templates(); await browseSongImport(); }
   if (name === 'music-editor') await browseSongs();
   if (name === 'collectibles') await browseCollectibles();
   if (name === 'tips') await browseTips();
@@ -641,6 +641,16 @@ async function templates() {
     option.value = song.id;
     return option;
   }));
+  const custom = byId('custom-song-template');
+  const selected = custom.value;
+  custom.replaceChildren(...result.templates.map(song => {
+    const option = element('option', `#${song.id} - ${song.title}`);
+    option.value = song.id;
+    return option;
+  }));
+  if ([...custom.options].some(option => option.value === selected)) custom.value = selected;
+  else if ([...custom.options].some(option => option.value === '11')) custom.value = '11';
+  if (!byId('custom-song-id').value) byId('custom-song-id').value = result.next_id;
   if ([...select.options].some(option => option.value === oldValue)) select.value = oldValue;
   if (!byId('song-id').value) byId('song-id').value = result.next_id;
   preview();
@@ -652,6 +662,137 @@ function preview() {
 }
 
 const difficultyNames = ['easy', 'normal', 'hard', 'expert', 'master', 'append'];
+let songImportJob;
+let songImportTimer;
+let songImportUploading = false;
+for (const name of difficultyNames) {
+  const row = element('div');
+  row.dataset.difficulty = name;
+  const label = element('label', `${name} level`);
+  const level = document.createElement('input');
+  level.type = 'number'; level.min = '1'; level.max = '99'; level.value = '25'; level.required = true;
+  level.defaultValue = '25';
+  level.setAttribute('aria-label', `${name} level`);
+  label.append(level);
+  const chartLabel = element('label', name === 'master' ? 'Master chart' : `${name} chart`); // this is extremely stupid
+  const chart = document.createElement('input');
+  chart.type = 'file'; chart.accept = '.sus'; chart.required = name === 'master';
+  chart.id = name === 'master' ? 'custom-song-chart' : `custom-song-chart-${name}`;
+  chart.setAttribute('aria-label', `${name} SUS`);
+  chartLabel.append(chart); row.append(label, chartLabel);
+  byId('custom-song-difficulties').append(row);
+}
+
+function renderSongImport(job) {
+  songImportJob = job;
+  const running = job && ['templates', 'generating', 'publishing'].includes(job.phase);
+  const pending = job && ['uploading', 'failed', 'interrupted'].includes(job.phase);
+  const statusNode = byId('custom-song-status');
+  statusNode.replaceChildren();
+  if (job) {
+    statusNode.append(element('p', `#${job.input.music_id}: ${job.phase}: ${job.message}`));
+    if (pending) statusNode.append(element('p', `Uploaded: ${job.files.join(', ') || 'none'}.`));
+    if (job.result) {
+      statusNode.append(element('p', `${job.result.notes} notes and ${job.result.duration.toFixed(2)} seconds`));
+      if (job.result.lead_in_seconds !== undefined) statusNode.append(element('p', `playback duration: ${job.result.gameplay_duration.toFixed(2)}`));
+      for (const [name, chart] of Object.entries(job.result.charts || {})) statusNode.append(element('p', `${name}: ${chart.notes} notes, ${chart.uses_master ? 'fallback' : 'provided chart'}.`));
+      for (const warning of job.result.warnings || []) statusNode.append(element('p', warning));
+      byId('gift-music').value = job.input.music_id;
+    }
+  }
+  for (const id of ['id', 'title', 'artist', 'template', 'publish', 'lead-in', 'tail']) byId(`custom-song-${id}`).disabled = !!job || songImportUploading;
+  for (const control of byId('custom-song-difficulties').querySelectorAll('input[type=number]')) control.disabled = !!job || songImportUploading;
+  for (const kind of ['audio', 'jacket']) {
+    const control = byId(`custom-song-${kind}`);
+    control.disabled = !!running || job?.phase === 'done' || songImportUploading;
+    control.required = !job?.files.includes(kind);
+  }
+  for (const name of difficultyNames) {
+    const control = byId(name === 'master' ? 'custom-song-chart' : `custom-song-chart-${name}`);
+    control.disabled = !!running || job?.phase === 'done' || songImportUploading;
+    control.required = name === 'master' && !(job?.files.includes('chart_master') || job?.files.includes('chart'));
+  }
+  byId('custom-song-submit').disabled = !!running || job?.phase === 'done' || songImportUploading;
+  byId('custom-song-submit').dataset.keepDisabled = String(byId('custom-song-submit').disabled);
+  byId('custom-song-submit').textContent = pending ? 'Upload missing files' : 'Upload';
+  byId('custom-song-retry').hidden = !pending || !(job.files.includes('audio') && job.files.includes('jacket') && (job.files.includes('chart_master') || job.files.includes('chart')));
+  byId('custom-song-retry').disabled = songImportUploading;
+  byId('custom-song-discard').hidden = !job || !!running;
+  byId('custom-song-discard').disabled = songImportUploading;
+}
+
+async function browseSongImport() {
+  clearTimeout(songImportTimer);
+  const { job } = await api('/music-import');
+  if (selectedView !== 'music' || !token || songImportUploading) return;
+  if (job) {
+    for (const field of ['id', 'title', 'artist', 'template', 'publish']) {
+      const control = byId(`custom-song-${field}`);
+      const value = job.input[{id:'music_id',template:'template_id'}[field] || field];
+      if (field === 'publish') control.checked = value; else control.value = value;
+    }
+    byId('custom-song-lead-in').value = job.input.lead_in_seconds ?? 9;
+    byId('custom-song-tail').value = job.input.tail_silence_seconds ?? 1;
+    for (const row of byId('custom-song-difficulties').children) {
+      const found = job.input.difficulties.find(d => d.name === row.dataset.difficulty)
+        || job.input.difficulties.find(d => d.name === 'master') || job.input.difficulties[0];
+      if (found) row.querySelector('input[type=number]').value = found.level;
+    }
+  }
+  const previousPhase = songImportJob?.phase;
+  renderSongImport(job);
+  if (job?.phase === 'done' && previousPhase !== 'done') await refreshOverview();
+  if (job && ['templates','generating','publishing'].includes(job.phase)) {
+    songImportTimer = setTimeout(() => browseSongImport().catch(error => status(error.message, true)), 2000);
+  }
+}
+
+bind('custom-song-form', 'submit', async () => {
+  songImportUploading = true;
+  clearTimeout(songImportTimer);
+  try {
+    let job = songImportJob;
+    if (!job) {
+      const difficulties = [...byId('custom-song-difficulties').children].map(row =>
+        ({name:row.dataset.difficulty,level:Number(row.querySelector('input[type=number]').value)}));
+      if (!difficulties.length) throw new Error('Select at least one difficulty.');
+      ({ job } = await api('/music-import', json('POST', {
+        music_id:Number(byId('custom-song-id').value), title:byId('custom-song-title').value,
+        artist:byId('custom-song-artist').value, template_id:Number(byId('custom-song-template').value),
+        difficulties, publish:byId('custom-song-publish').checked, lead_in_seconds:Number(byId('custom-song-lead-in').value),
+        tail_silence_seconds:Number(byId('custom-song-tail').value),
+      })));
+    }
+    renderSongImport(job);
+    for (const [kind, id, limit] of [['audio','custom-song-audio',128], ...difficultyNames.map(name => [`chart_${name}`,name === 'master' ? 'custom-song-chart' : `custom-song-chart-${name}`,16]), ['jacket','custom-song-jacket',32]]) {
+      const file = byId(id).files[0];
+      if (file) {
+        if (!file.size || file.size > limit*1024*1024) throw new Error(`${kind} must contain 1 byte to ${limit} MiB.`);
+        status(`Uploading ${kind}...`);
+        ({job} = await api(`/music-import/${job.id}/source/${kind}`, {method:'PUT',headers:{'Content-Type':'application/octet-stream'},body:file}));
+        renderSongImport(job);
+      }
+    }
+    ({job} = await api(`/music-import/${job.id}/start`, json('POST', {})));
+    renderSongImport(job);
+  } finally {
+    songImportUploading = false;
+    await browseSongImport();
+  }
+});
+bind('custom-song-retry', 'click', async () => {
+  if (!songImportJob) return;
+  await api(`/music-import/${songImportJob.id}/start`, json('POST', {}));
+  await browseSongImport();
+});
+bind('custom-song-discard', 'click', async () => {
+  await api('/music-import', {method:'DELETE'});
+  byId('custom-song-form').reset();
+  byId('custom-song-id').value = '';
+  renderSongImport(null);
+  await templates();
+});
+
 function difficulty() {
   const parent = byId('difficulty-rows');
   if (parent.children.length >= difficultyNames.length) return;

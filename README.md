@@ -27,6 +27,25 @@ export SEKAI_REDUX_ADMIN_TOKEN="$(openssl rand -hex 32)" # or anything you want 
 ./target/release/sekai-redux serve config.json
 ```
 
+## Bundle modification setup
+
+Install Python **3.14**, ffmpeg, git, and dotnet 10.
+
+You'll need to clone [rg_converters](https://github.com/UntitledCharts/rg_converters) for these:
+
+```sh
+python3 -m venv .song-import-venv
+.song-import-venv/bin/python -m pip install -r tools/bundle_editor/requirements.txt
+.song-import-venv/bin/python -m pip install ../rg_converters
+.song-import-venv/bin/python tools/bundle_editor/setup_vgaudio.py
+
+export SEKAI_REDUX_SONG_PYTHON="$PWD/.song-import-venv/bin/python"
+export SEKAI_REDUX_THUMBNAIL_PYTHON="$PWD/.song-import-venv/bin/python"
+export SEKAI_REDUX_VGAUDIO_DLL="$PWD/tools/bundle_editor/.vgaudio/VGAudioCli.dll"
+```
+
+Then run the server again.
+
 ### Prepare data from captures
 
 Import the capture from `sekai-forward-proxy`:

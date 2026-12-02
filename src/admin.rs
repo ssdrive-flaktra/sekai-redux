@@ -108,6 +108,14 @@ pub fn router(app: Shared) -> Router<Shared> {
         )
         .route("/master/table/{split}/{table}/record/{target}", get(record))
         .route("/master/music", get(song_templates).post(add_song))
+        .route(
+            "/music-import",
+            get(song_import_status)
+                .post(song_import_create)
+                .delete(song_import_discard),
+        )
+        .route("/music-import/{id}/source/{kind}", put(song_import_upload))
+        .route("/music-import/{id}/start", post(song_import_start))
         .route("/units", get(unit_profiles))
         .route("/units/{unit}/assets", get(unit_assets))
         .route("/characters", get(characters))
@@ -389,7 +397,7 @@ struct VersionBump {
     expected: Versions,
 }
 
-fn increment_version(value: &str) -> Result<String> {
+pub(crate) fn increment_version(value: &str) -> Result<String> {
     let (prefix, last) = value
         .rsplit_once('.')
         .context("expected a dotted numeric version")?;
@@ -571,6 +579,41 @@ async fn edit_fields(
 async fn add_song(State(app): State<Shared>, Json(song): Json<master::Song>) -> Reply {
     let result = modify_master(app, move |directory| master::add_song(directory, song)).await?;
     Ok(Json(result))
+}
+
+async fn song_import_status(State(app): State<Shared>) -> Reply {
+    Ok(Json(crate::song_import::status(&app).await))
+}
+
+async fn song_import_create(
+    State(app): State<Shared>,
+    Json(input): Json<crate::song_import::Input>,
+) -> Reply {
+    Ok(Json(
+        json!({"job":crate::song_import::create(&app,input).await?}),
+    ))
+}
+
+async fn song_import_discard(State(app): State<Shared>) -> Reply {
+    crate::song_import::discard(&app).await?;
+    Ok(Json(json!({"discarded":true})))
+}
+
+async fn song_import_upload(
+    State(app): State<Shared>,
+    Route((id, kind)): Route<(String, String)>,
+    headers: HeaderMap,
+    body: Body,
+) -> Reply {
+    Ok(Json(
+        json!({"job":crate::song_import::upload(&app,&id,&kind,headers,body).await?}),
+    ))
+}
+
+async fn song_import_start(State(app): State<Shared>, Route(id): Route<String>) -> Reply {
+    Ok(Json(
+        json!({"job":crate::song_import::start(app,id).await?}),
+    ))
 }
 
 async fn song_templates(State(app): State<Shared>) -> Reply {

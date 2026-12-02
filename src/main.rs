@@ -21,6 +21,7 @@ mod public_content;
 mod request_log;
 mod seed;
 mod show_progress;
+mod song_import;
 mod store;
 mod tips;
 mod units;
@@ -136,6 +137,7 @@ struct App {
     published: RwLock<PublishedAssets>,
     references: Mutex<Option<Arc<admin::References>>>,
     jobs: Mutex<BTreeMap<String, Arc<Mutex<admin::BulkProgress>>>>,
+    song_import: Mutex<Option<song_import::Job>>,
     players: Mutex<()>,
     dashboard: dashboard::Dashboard,
     catalog: Mutex<Option<Arc<account::Catalog>>>,
@@ -368,6 +370,7 @@ async fn serve(config: Config) -> Result<()> {
     );
     let token = admin::token_hash(&token);
     let lock = lock(&config.data_dir)?;
+    let song_import = song_import::restore(&config.data_dir)?;
     let versions = Versions::load(&config)?;
     let mut indexes = BTreeMap::new();
     for platform in ["ios", "android"] {
@@ -403,6 +406,7 @@ async fn serve(config: Config) -> Result<()> {
         published: RwLock::new(PublishedAssets { versions, indexes }),
         references: Mutex::new(None),
         jobs: Mutex::new(jobs),
+        song_import: Mutex::new(song_import),
         players: Mutex::new(()),
         catalog: Mutex::new(None),
         tips: Arc::new(Mutex::new(tips)),

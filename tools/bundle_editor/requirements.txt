@@ -1,0 +1,2 @@
+UnityPy==1.25.4
+cricodecs==1.2.0; python_version < "3.15"

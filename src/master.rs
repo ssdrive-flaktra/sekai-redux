@@ -514,7 +514,7 @@ pub fn templates(directory: &Path) -> Result<Value> {
     Ok(json!({"templates":entries,"next_id":max.saturating_add(1)}))
 }
 
-pub fn add_song(directory: &Path, request: Song) -> Result<Value> {
+pub fn add_song(directory: &Path, mut request: Song) -> Result<Value> {
     ensure!(
         (1..=i32::MAX as u64).contains(&request.music_id),
         "enter a positive 32-bit music ID"
@@ -543,6 +543,28 @@ pub fn add_song(directory: &Path, request: Song) -> Result<Value> {
             "invalid or duplicate difficulty"
         );
     }
+    let fallback = request
+        .difficulties
+        .iter()
+        .find(|d| d.name == "master")
+        .or_else(|| request.difficulties.iter().min_by_key(|d| d.level))
+        .unwrap();
+    let (level, notes) = (fallback.level, fallback.notes);
+    for name in ["easy", "normal", "hard", "expert", "master", "append"] {
+        if !request.difficulties.iter().any(|d| d.name == name) {
+            request.difficulties.push(Difficulty {
+                name: name.into(),
+                level,
+                notes,
+            });
+        }
+    }
+    request.difficulties.sort_by_key(|d| {
+        ["easy", "normal", "hard", "expert", "master", "append"]
+            .iter()
+            .position(|name| *name == d.name)
+            .unwrap()
+    });
     let split = music_split(directory)?;
     let (_, mut value) = read(directory, &split)?;
     let music = rows_mut(&mut value, "musics")?;
@@ -601,17 +623,14 @@ pub fn add_song(directory: &Path, request: Song) -> Result<Value> {
         .find(|row| row["musicId"].as_u64() == Some(request.template_id))
         .cloned()
         .context("template has no vocal")?;
-    for key in [
-        "archivePublishedAt",
-        "specialSeasonId",
-        "archiveDisplayType",
-    ] {
+    for key in ["specialSeasonId", "archiveDisplayType"] {
         vocal.as_object_mut().context("invalid vocal")?.remove(key);
     }
     vocal["id"] = json!(vocal_id);
     vocal["musicId"] = json!(request.music_id);
     vocal["seq"] = json!(1);
     vocal["assetbundleName"] = json!(request.audio);
+    vocal["archivePublishedAt"] = json!(crate::account::now());
     if let Some(credits) = vocal["characters"].as_array_mut() {
         for credit in credits {
             credit["id"] = json!(0);

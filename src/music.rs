@@ -485,6 +485,15 @@ pub fn edit(directory: &Path, id: u64, table: &str, mut edit: Edit) -> Result<()
         }
         ensure!(!edit.rows.is_empty(), "keep at least one vocal version");
     }
+    if table == "musicDifficulties" {
+        for name in ["easy", "normal", "hard", "expert", "master"] {
+            ensure!(
+                !original.iter().any(|row| row["musicDifficulty"] == name)
+                    || edit.rows.iter().any(|row| row["musicDifficulty"] == name),
+                "debug1"
+            );
+        }
+    }
     if matches!(section.relation, Relation::Song | Relation::Artist) {
         ensure!(
             edit.rows.len() == 1 && original.len() == 1,
@@ -568,6 +577,15 @@ pub fn edit(directory: &Path, id: u64, table: &str, mut edit: Edit) -> Result<()
             );
         }
         if table == "musicVocals" {
+            if row["archivePublishedAt"].is_null() {
+                row["archivePublishedAt"] = json!(crate::account::now());
+            }
+            ensure!(
+                row["archivePublishedAt"]
+                    .as_u64()
+                    .is_some_and(|time| time > 0),
+                "must be a positive timestamp"
+            );
             ensure!(
                 row["caption"]
                     .as_str()

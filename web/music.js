@@ -287,7 +287,7 @@ function addMusicRow() {
   const nextSeq = Math.max(0, ...songReaders.map(read => read().seq || 0)) + 1;
   const vocal = currentVocals()[0]?.id || 0;
   const next = {
-    musicVocals: { musicVocalType: 'another_vocal', caption: 'Cover ver.', assetbundleName: '', seq: nextSeq,
+    musicVocals: { musicVocalType: 'another_vocal', caption: 'Cover ver.', assetbundleName: '', seq: nextSeq, archivePublishedAt: Date.now(),
       releaseConditionId: currentVocals()[0]?.releaseConditionId || 5, characters: [] },
     musicOriginals: { videoLink: '' },
     musicAssetVariants: { musicVocalId: vocal, seq: nextSeq, musicAssetType: 'mv', assetbundleName: '' },
