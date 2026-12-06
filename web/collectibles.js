@@ -23,6 +23,7 @@ function resetCollectibles() {
   collectibleDirty = false;
   collectibleOffset = 0;
   byId('collectible-detail').hidden = true;
+  byId('collectible-gacha-metadata').hidden = true;
   byId('collectible-results').replaceChildren();
   resetPortraits();
 }
@@ -99,6 +100,7 @@ async function openCollectible(id, duplicate, template, preserve = false) {
   byId('collectible-card-query').value = '';
   byId('collectible-card-matches').replaceChildren();
   paintCollectible();
+  if (kind === 'gachas' && !duplicate) await checkGachaMetadata();
   byId('collectible-detail').scrollIntoView({ block:'start' });
 }
 
@@ -112,6 +114,7 @@ function paintCollectible() {
   byId('collectible-detail').hidden = false;
   byId('collectible-title').textContent = duplicate ? `New ${noun} from #${id}` : `Edit ${noun} #${id}`;
   const note = byId('collectible-note');
+  byId('collectible-gacha-metadata').hidden = isCard || duplicate;
   if (!isCard) note.textContent = duplicate ? 'Creates a new banner' : `Banner type: ${info.type}`;
   const controls = {};
   if (duplicate) {
@@ -191,6 +194,7 @@ function paintCollectible() {
   byId('collectible-publish-data').disabled = duplicate;
   byId('collectible-publish-assets').disabled = duplicate;
   if (!duplicate) {
+    byId('collectible-gacha-metadata-template').value = collectibleForm.template || '';
     byId('collectible-donor').value = collectibleForm.template || '';
     showCollectibleSlots(info.slots);
   }
@@ -322,7 +326,7 @@ bind('collectible-edit','submit',async()=>{
   const body = { revision:form.info.revision,fields };
   if (form.duplicate) {
     body.id = form.newId.valueAsNumber;
-    if (form.kind === 'cards') body.template_id=form.id;
+    body.template_id=form.id;
   }
   if (form.kind === 'gachas') {
     if (form.duplicate || form.ratesDirty) body.rates = Object.fromEntries(form.rateControls.map(([key,input])=>[key,input.valueAsNumber]).filter(([,rate])=>rate>0));
@@ -473,3 +477,30 @@ byId('portrait-build').addEventListener('click', () => withPortraits('Regenerati
     : 'No missing portraits were ready to add. Check for missing thumbnails again so you can refresh the list.';
 }));
 bind('portrait-publish', 'click', () => publishVersion('asset'));
+
+async function checkGachaMetadata() {
+  const form = collectibleForm;
+  if (!form || form.kind !== 'gachas' || form.duplicate) return;
+  const node = byId('collectible-gacha-metadata-status');
+  node.textContent = 'Checking metadata...';
+  const input = byId('collectible-gacha-metadata-template');
+  const donor = input.valueAsNumber || form.template;
+  try {
+    const result = await api(`/collectibles/gachas/${form.id}/metadata${donor ? `?template_id=${donor}` : ''}`);
+    if (form !== collectibleForm) return;
+    input.value = result.template_id || form.template || '';
+    node.textContent = result.platforms.map(row => `${row.platform === 'ios' ? 'iOS' : 'Android'}: ${row.registered ? 'registered' : 'missing registration'}`).join(' - ');
+  } catch (error) {
+    if (form === collectibleForm) node.textContent = error.message;
+  }
+}
+bind('collectible-gacha-metadata-check', 'click', checkGachaMetadata);
+bind('collectible-gacha-metadata-register', 'click', async () => {
+  const form = collectibleForm;
+  if (!form || form.kind !== 'gachas' || form.duplicate) return;
+  const template = byId('collectible-gacha-metadata-template').valueAsNumber;
+  if (!Number.isSafeInteger(template) || template < 1) throw new Error('Enter the original gacha ID.');
+  await api(`/collectibles/gachas/${form.id}/metadata`, json('POST', {template_id:template}));
+  if (form === collectibleForm) await checkGachaMetadata();
+  status('Missing metadata added.');
+});

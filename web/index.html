@@ -106,6 +106,13 @@
             </div>
             <button id="collectible-save">Save</button>
           </form>
+          <section id="collectible-gacha-metadata" hidden>
+            <h3>Gacha screen metadata registration</h3>
+            <p id="collectible-gacha-metadata-status" role="status"></p>
+            <label>Original gacha ID <input id="collectible-gacha-metadata-template" type="number" min="1" max="2147483647" step="1"></label>
+            <button id="collectible-gacha-metadata-check" type="button">Check (run this first)</button>
+            <button id="collectible-gacha-metadata-register" type="button">Register missing metadata</button>
+          </section>
           <section id="collectible-assets" hidden>
             <h3>Asset bundles</h3>
             <div class="toolbar">

@@ -401,7 +401,8 @@ pub struct PoolCard {
 
 #[derive(Deserialize)]
 pub struct NewBanner {
-    id: u64,
+    pub id: u64,
+    pub template_id: Option<u64>,
     revision: String,
     fields: BannerFields,
     pool: Vec<PoolCard>,
@@ -845,4 +846,13 @@ fn bundle_slots(
             Ok(json!({"path":path,"label":label,"entry":entry,"cached":cached,"template":template,"template_cached":template_cached}))
         })())
     }).collect()
+}
+
+impl NewBanner {
+    pub fn asset_name(&self) -> &str { &self.fields.asset_name }
+}
+pub fn banner_asset(directory: &Path, id: u64) -> Result<String> {
+    let split = Split::read(directory, "04")?;
+    let row = record(&split.data, "gachas", id)?;
+    Ok(row["assetbundleName"].as_str().context("gacha asset name is missing")?.to_owned())
 }

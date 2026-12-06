@@ -97,6 +97,7 @@ pub fn router(app: Shared) -> Router<Shared> {
         )
         .route("/client-data/import/{kind}", put(import_client_data))
         .route("/client-data/export/{kind}", get(export_client_data))
+        .route("/collectibles/gachas/{id}/metadata", get(gacha_metadata_status).post(gacha_metadata_register))
         .route("/master/tables", get(tables))
         .route(
             "/master/table/{split}/{table}",
@@ -765,11 +766,7 @@ async fn create_collectible(
         }
         "gachas" => {
             let edit = serde_json::from_value(request).context("invalid new gacha")?;
-            let catalog = crate::account::catalog(&app).await.map_err(player_error)?;
-            modify_master(app, move |directory| {
-                collectibles::add_banner(directory, &catalog, edit)
-            })
-            .await?
+            return Ok(Json(commit(crate::gacha_metadata::create(app, edit)).await?));
         }
         _ => return Err(anyhow::anyhow!("unknown master editor").into()),
     };
@@ -1706,4 +1703,13 @@ fn ensure_short_metadata(value: &HeaderValue) -> Result<()> {
         "bundle metadata exceeds 8 KiB"
     );
     Ok(())
+}
+
+#[derive(Deserialize)]
+struct GachaMetadataTemplate { template_id: Option<u64> }
+async fn gacha_metadata_status(State(app): State<Shared>, Route(id): Route<u64>, Query(query): Query<GachaMetadataTemplate>) -> Reply {
+    Ok(Json(crate::gacha_metadata::inspect(app, id, query.template_id).await?))
+}
+async fn gacha_metadata_register(State(app): State<Shared>, Route(id): Route<u64>, Json(input): Json<GachaMetadataTemplate>) -> Reply {
+    Ok(Json(commit(crate::gacha_metadata::register(app, id, input.template_id)).await?))
 }

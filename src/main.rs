@@ -22,6 +22,7 @@ mod request_log;
 mod seed;
 mod show_progress;
 mod song_import;
+mod gacha_metadata;
 mod store;
 mod tips;
 mod units;
@@ -370,6 +371,7 @@ async fn serve(config: Config) -> Result<()> {
     );
     let token = admin::token_hash(&token);
     let lock = lock(&config.data_dir)?;
+    gacha_metadata::recover(&config.data_dir)?;
     let song_import = song_import::restore(&config.data_dir)?;
     let versions = Versions::load(&config)?;
     let mut indexes = BTreeMap::new();

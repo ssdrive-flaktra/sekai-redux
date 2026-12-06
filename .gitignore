@@ -7,6 +7,9 @@ config.json
 !/tools/bundle_editor/cri_audio.py
 !/tools/bundle_editor/requirements.txt
 !/tools/bundle_editor/setup_vgaudio.py
+!/tools/bundle_editor/editor.py
+!/tools/bundle_editor/artwork.py
+!/tools/bundle_editor/port_media.py
 /tools/bundle_editor/.venv/
 /tools/bundle_editor/.vgaudio/
 /tools/bundle_editor/__pycache__/
